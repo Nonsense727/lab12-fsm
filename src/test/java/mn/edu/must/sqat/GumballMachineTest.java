@@ -123,6 +123,19 @@ class GumballMachineTest {
     }
 
     @Test
+    void testRegressionLastGumballClearsCoin() {
+        // Checker-ийн сөрөг жишээ: эхлэлийн бохь 1, insertCoin -> turnCrank
+        GumballMachine m = new GumballMachine(1);
+        assertTrue(m.insertCoin());
+        assertTrue(m.turnCrank());
+
+        assertEquals(State.SOLD_OUT, m.getState());
+        assertEquals(0, m.getGumballs());
+        assertEquals(1, m.getDispensed());
+        assertFalse(m.hasCoin(), "I3: hasCoin зөвхөн READY үед true байх ёстой");
+    }
+
+    @Test
     void testReadyRefillStaysReady() {
         GumballMachine m = new GumballMachine(1);
         m.insertCoin();
