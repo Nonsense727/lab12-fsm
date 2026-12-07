@@ -61,11 +61,11 @@ public class GumballMachine {
         gumballs--;
         dispensed++;
         if (gumballs > 0) {
-            hasCoin = false;
             state = State.IDLE;
         } else {
             state = State.SOLD_OUT;
         }
+        hasCoin = false;   // I3: READY-ээс гарсны дараа зоос үлдэхгүй
         return true;
     }
 
