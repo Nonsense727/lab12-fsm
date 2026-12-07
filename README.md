@@ -115,3 +115,47 @@ BUILD SUCCESS
 батлахгүй. Ялангуяа `testReadyTurnCrankLastGumballSoldOut` нь сүүлийн бохь
 зарагдсаны дараах `hasCoin`-ийг шалгаагүй — иймээс I3 зөрчигдөж байгааг
 энэ шатанд тестүүд «ногоон» байх замаар алдсан.
+
+---
+
+## C. Мини bounded model checker ба сөрөг жишээ
+
+`src/test/java/mn/edu/must/sqat/ExplorerTest.java` нь JUnit тест. 4 event
+(`insertCoin`, `ejectCoin`, `turnCrank`, `refill(2)`), гүн 0–5, эхлэлийн
+бохь 0, 1, 3. Итератив гүнзгийрүүлэлтээр хайж, зөрчил олдсон ч бүх
+дарааллыг үргэлжлүүлэн шалгана.
+
+`mvn test -Dtest=ExplorerTest 2>&1 | tee results/checker-bug.txt`:
+
+```
+=== Mini bounded model checker (iterative deepening) ===
+Events: insertCoin, ejectCoin, turnCrank, refill(2)
+Initial gumballs: [0, 1, 3], max depth: 5
+depth 0: 3 executions, 0 violating sequences
+depth 1: 12 executions, 0 violating sequences
+depth 2: 48 executions, 1 violating sequences
+depth 3: 192 executions, 7 violating sequences
+depth 4: 768 executions, 35 violating sequences
+depth 5: 3072 executions, 153 violating sequences
+------------------------------------------------------
+TOTAL checked executions: 4095
+Non-empty sequences: 4092
+TOTAL violating sequences: 196
+SHORTEST COUNTEREXAMPLE: initial gumballs=1, depth=2
+  sequence: insertCoin -> turnCrank
+  violated: I3 (hasCoin <=> READY): hasCoin=true, state=SOLD_OUT
+------------------------------------------------------
+```
+
+Иймээс checker нь **4095 гүйцэтгэл** (хоосон дарааллыг тооцохгүй бол
+4092) шалгаж, **196 дараалал** дээр инвариант зөрчсөн. Хамгийн богино
+сөрөг жишээ нь **эхлэлийн бохь 1**, дараалал **`insertCoin → turnCrank`**,
+зөрчигдсөн инвариант **I3** (`hasCoin=true` байхад `state=SOLD_OUT`).
+
+**Хэсэг B яагаад алдсан бэ:** Хэсэг B-д `insertCoin` (тест 1) болон
+сүүлийн бохь гаргах `turnCrank` (тест 8) хоёулаа тусдаа ногоон байсан.
+Тест 8 нь `state=SOLD_OUT`, `gumballs=0`, `dispensed=1`-ийг шалгасан ч
+`hasCoin`-ийг шалгаагүй. Тиймээс хоёр шилжилт тус тусдаа зөв мэт харагдаж,
+зөвхөн тэдгээрийн дарааллын эцсийн төлөвт үүсэх I3 зөрчил тестийн
+assert-д өлгөөнд ороогүй. Checker нь дарааллын дараа I3-ыг шалгадаг тул
+үүнийг барьсан.
