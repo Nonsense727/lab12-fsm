@@ -159,3 +159,156 @@ SHORTEST COUNTEREXAMPLE: initial gumballs=1, depth=2
 зөвхөн тэдгээрийн дарааллын эцсийн төлөвт үүсэх I3 зөрчил тестийн
 assert-д өлгөөнд ороогүй. Checker нь дарааллын дараа I3-ыг шалгадаг тул
 үүнийг барьсан.
+
+---
+
+## D. Алдааг засах ба дахин баталгаажуулах
+
+### D1 — Регресс тест (засварын өмнө улаан)
+
+`GumballMachineTest`-д checker-ийн хамгийн богино сөрөг жишээг энгийн
+JUnit тест болгон нэмэв:
+
+```java
+@Test
+void testRegressionLastGumballClearsCoin() {
+    GumballMachine m = new GumballMachine(1);
+    assertTrue(m.insertCoin());
+    assertTrue(m.turnCrank());
+
+    assertEquals(State.SOLD_OUT, m.getState());
+    assertEquals(0, m.getGumballs());
+    assertEquals(1, m.getDispensed());
+    assertFalse(m.hasCoin(), "I3: hasCoin зөвхөн READY үед true байх ёстой");
+}
+```
+
+`mvn test -Dtest=GumballMachineTest 2>&1 | tee results/mvn-test-regression-red.txt`:
+
+```
+Tests run: 17, Failures: 1, Errors: 0, Skipped: 0
+testRegressionLastGumballClearsCoin: expected false, but was true
+BUILD FAILURE
+```
+
+Регресс тест улаан болсон нь алдаа бодитоор байгааг, мөн тест нь түүнийг
+барих чадвартайг баталж байна.
+
+### D2 — Засвар
+
+`turnCrank()` дотор сүүлийн бохь зарагдсан `else` салбарт `hasCoin = false`
+тохируулаагүй байсан. Засварын diff:
+
+```diff
+         gumballs--;
+         dispensed++;
+         if (gumballs > 0) {
+-            hasCoin = false;
+             state = State.IDLE;
+         } else {
+             state = State.SOLD_OUT;
+         }
++        hasCoin = false;   // I3: READY-ээс гарсны дараа зоос үлдэхгүй
+         return true;
+```
+
+Засварын дараа checker дахин ажиллуулав
+(`mvn test -Dtest=ExplorerTest 2>&1 | tee results/checker-clean.txt`):
+
+```
+depth 0: 3 executions, 0 violating sequences
+depth 1: 12 executions, 0 violating sequences
+depth 2: 48 executions, 0 violating sequences
+depth 3: 192 executions, 0 violating sequences
+depth 4: 768 executions, 0 violating sequences
+depth 5: 3072 executions, 0 violating sequences
+------------------------------------------------------
+TOTAL checked executions: 4095
+Non-empty sequences: 4092
+TOTAL violating sequences: 0
+SHORTEST COUNTEREXAMPLE: none
+------------------------------------------------------
+BUILD SUCCESS
+```
+
+Бүх тест (регресс орно) `mvn clean test 2>&1 | tee results/mvn-test-final.txt`:
+
+```
+Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+**«Гүн 5 хүртэл зөрчилгүй» гэдэг нь «алдаагүй» гэсэн бүрэн БАТАЛГАА мөн
+үү?** Үгүй. Энэ нь зөвхөн сонгосон 4 event, эхлэлийн 0/1/3 бохь, гүн ≤ 5
+гэсэн хязгаарлагдсан хүрээнд I1–I3 хадгалагдсаныг батална; үүнээс урт
+дараалал, өөр эхлэлийн утга эсвэл өөр event нэмэгдвэл шинэ зөрчил гарч
+болно. Мөн I1–I3 нь зөвхөн заасан инвариантууд бөгөөд машины бүх
+функциональ шаардлагыг (жишээ нь `dispensed`-ийн нийт зөв байдал)
+бүрэн дүрслэхгүй. Тиймээс энэ нь bounded proof — тодорхой хүрээнд
+баталгаа, бүх боломжит гүйцэтгэлд баталгаа биш.
+
+---
+
+## Дүгнэлт
+
+Загвараас тест гаргах нь 13 шилжилтийг системтэйгээр хамруулж, шилжилт
+бүрийн эх төлөв, guard, очих төлөв, буцаах утгыг тодорхой болгосон.
+Гэхдээ шилжилтийн 100% хамралт нь дарааллын эцсийн төлөвийн инвариантыг
+батлахгүй: Хэсэг B-ийн бүх тест ногоон байсан ч `insertCoin → turnCrank`
+дарааллын дараа I3 зөрчигдөж байсныг алдсан. Инвариант шалгалт нь 4095
+богино гүйцэтгэл дээр I1–I3-ыг шалгаж, 196 зөрчилтэй дараалал, тэдгээрийн
+хамгийн богино сөрөг жишээг олж, яг аль инвариант хэзээ зөрчигдсөнийг
+харуулсан. Иймээс загварт суурилсан тест нь регресс хамгаалалт болж,
+bounded checker нь дизайны алдааг илрүүлэх хэрэгсэл болж, хоёулаа
+бие биеийг нөхсөн. TLA+ мэт багаж нь энэ лабын C хэсгийг «том» болгоно:
+төлөвийн орон зай, specification хэл, temporal property, fairness,
+model checking/abstraction зэрэг нэмэгдэж, илүү баялаг загварыг илүү
+хүчирхэг шалгах боломжтой. Гэхдээ жижиг FSM-ийн хувьд гараар бичсэн
+30 орчим мөрт checker нь ойлгомжтой, хурдан, шаардлагад хангалттай байсан.
+Гол сургамж нь: тест нь сонгосон жишээн дээр, баталгаажуулалт нь
+тодорхой хүрээний бүх боломжит зан төлөв дээр ажилладаг тул хүрээгээ
+зөв тодорхойлох нь чухал.
+
+---
+
+## Нэмэлт: AI өнцөг
+
+Спецификацийг AI туслахад өгч Mermaid stateDiagram гаргуулахад 12
+шилжилт гаргаж, `READY + turnCrank`-ийн `gumballs > 1` ба `gumballs == 1`
+гэсэн хоёр guard-ыг нэг шилжилт болгон нэгтгэж алдсан. AI нь
+`refill(n ≤ 0)`-ийн guard=false салбарыг тэмдэглээгүй, мөн IDLE/SOLD_OUT
+дээрх үл тоомсорлогдох self-loop-уудыг орхигдуулсан. Guard-уудыг заримд
+нь event-ийн оронд activity дээр тавьсан тул шилжилтийн утга буруу
+уншигдах эрсдэлтэй байсан. Инвариант асуухад AI I1–I3-тай ижил гурвыг
+санал болгосон бөгөөд нэмэлтээр `dispensed + gumballs == анхны бохь`
+гэсэн санаа гаргасан; гэхдээ `refill` байвал энэ тэгшитгэл зөв болохгүй
+тул «нийт refill-ийг нэмсэн» хувилбар болгон засах шаардлагатай. Тиймээс
+AI-ийн диаграмыг шууд ашиглахгүй, дээрх 13 шилжилт, guard, үл
+тоомсорлолтыг гараар нөхөж, GitHub дээр рендерлэгдэхийг шалгасан.
+
+---
+
+## Репозиторийн бүтэц ба нотолгоо
+
+```
+lab12-fsm/
+├── pom.xml
+├── .gitignore
+├── README.md
+├── results/
+│   ├── mvn-test-B.txt
+│   ├── checker-bug.txt
+│   ├── mvn-test-regression-red.txt
+│   ├── checker-clean.txt
+│   └── mvn-test-final.txt
+└── src/
+    ├── main/java/mn/edu/must/sqat/GumballMachine.java
+    └── test/java/mn/edu/must/sqat/
+        ├── GumballMachineTest.java   (17 тест)
+        └── ExplorerTest.java         (1 checker тест)
+```
+
+Бүх `results/` файл нь тухайн алхмын бодит `mvn` гаралт бөгөөд README-д
+бичсэн тоонуудтай таарна. `target/`, IDE-ийн хавтас, хичээлийн `.docx`
+репод ороогүй. Энэ тайланг бэлтгэхдээ AI туслах ашигласан; бүх кодыг
+ажиллуулж, гаралтыг `results/` файлуудтай тулгаж шалгасан.
