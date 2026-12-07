@@ -70,3 +70,48 @@ stateDiagram-v2
 гэсэн хоёр guard-тай тул 12 биш 13 шилжилт гарна. `refill(n ≤ 0)` нь
 шилжилт үүсгэхгүй, зөвхөн `false` буцаах салбар тул диаграм дээр note-оор
 тэмдэглэв.
+
+---
+
+## B. Шилжилтийн 100% хамралттай тестүүд
+
+`src/test/java/mn/edu/must/sqat/GumballMachineTest.java` — 16 тест
+(13 шилжилт + эхлэлийн 2 + `refill(n ≤ 0)` guard-ийн 1 тест).
+
+| № | Эх төлөв | Event | Guard | Очих төлөв | Тестийн нэр |
+|---|----------|-------|-------|------------|--------------|
+| S1 | — (new) | `new GumballMachine(n)` | `n > 0` | IDLE | `testInitialIdle` |
+| S2 | — (new) | `new GumballMachine(n)` | `n == 0` | SOLD_OUT | `testInitialSoldOut` |
+| 1 | IDLE | `insertCoin` | — | READY | `testIdleInsertCoinGoesReady` |
+| 2 | IDLE | `ejectCoin` | — (үл тоомсорлоно) | IDLE | `testIdleEjectCoinIgnored` |
+| 3 | IDLE | `turnCrank` | — (үл тоомсорлоно) | IDLE | `testIdleTurnCrankIgnored` |
+| 4 | IDLE | `refill(n)` | `n > 0` | IDLE | `testIdleRefillAddsGumballs` |
+| 5 | READY | `insertCoin` | — (илүү зоос буцаана) | READY | `testReadyInsertCoinIgnored` |
+| 6 | READY | `ejectCoin` | — | IDLE | `testReadyEjectCoinReturnsToIdle` |
+| 7 | READY | `turnCrank` | `gumballs > 1` | IDLE | `testReadyTurnCrankWithGumballsLeftGoesIdle` |
+| 8 | READY | `turnCrank` | `gumballs == 1` | SOLD_OUT | `testReadyTurnCrankLastGumballSoldOut` |
+| 9 | READY | `refill(n)` | `n > 0` | READY | `testReadyRefillStaysReady` |
+| 10 | SOLD_OUT | `insertCoin` | — (зоос буцаана) | SOLD_OUT | `testSoldOutInsertCoinIgnored` |
+| 11 | SOLD_OUT | `ejectCoin` | — (үл тоомсорлоно) | SOLD_OUT | `testSoldOutEjectCoinIgnored` |
+| 12 | SOLD_OUT | `turnCrank` | — (үл тоомсорлоно) | SOLD_OUT | `testSoldOutTurnCrankIgnored` |
+| 13 | SOLD_OUT | `refill(n)` | `n > 0` | IDLE | `testSoldOutRefillGoesIdle` |
+
+`refill(n ≤ 0)` нь шилжилт үүсгэхгүй `false` салбар тул 13-ын тоонд
+ороогүй; түүнийг `testRefillNonPositiveIgnored` шалгана.
+
+`mvn clean test 2>&1 | tee results/mvn-test-B.txt`-ийн үр дүн:
+
+```
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+**Юу батлав:** Шилжилт бүрийн очих төлөв, буцаах утга, үлдэгдэл
+`gumballs`, `dispensed`, `hasCoin`-ийн сонгосон богино дараалал дахь
+утгыг батална; 13 шилжилт бүр дор хаяж нэг тестээр хамрагдсан.
+
+**Юу батлаж чадсангүй:** Тест бүр зөвхөн нэг бэлтгэлийн дараах нэг
+шилжилтийг шалгадаг тул дурын урт дараалалд I1–I3 инвариант хадгалагдахыг
+батлахгүй. Ялангуяа `testReadyTurnCrankLastGumballSoldOut` нь сүүлийн бохь
+зарагдсаны дараах `hasCoin`-ийг шалгаагүй — иймээс I3 зөрчигдөж байгааг
+энэ шатанд тестүүд «ногоон» байх замаар алдсан.
